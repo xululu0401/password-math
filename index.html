@@ -1,0 +1,1847 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>设密码前算一下 · 口令规则与穷举耗时对照</title>
+<style>
+:root {
+  --bg: #f6f5f0;
+  --card: #ffffff;
+  --ink: #18202c;
+  --muted: #586475;
+  --line: #dfe3e8;
+  --accent-a: #1f5494;
+  --accent-a-bg: #eef4fb;
+  --accent-b: #a85c16;
+  --accent-b-bg: #fdf4ea;
+  --ok: #176b47;
+  --ok-bg: #e9f6ef;
+  --bad: #b4342a;
+  --bad-bg: #fdeeee;
+  --warn-bg: #fff8e6;
+  --warn-line: #e9cf89;
+  --radius: 10px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--sans); font-size: 15px; line-height: 1.55;
+  overflow-x: hidden;
+}
+.wrap {
+  max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px;
+}
+header.hero {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 20px 22px; margin-bottom: 16px;
+}
+.hero-top {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px;
+}
+h1 {
+  margin: 0; font-size: 24px; line-height: 1.25; letter-spacing: -0.01em;
+}
+.badge-fic {
+  font-size: 12px; color: var(--muted); background: #f0efe9;
+  padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line);
+}
+.hero-desc {
+  margin: 8px 0 12px; color: var(--muted); font-size: 14px;
+}
+.preset-row {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+}
+.preset-btn {
+  appearance: none; border: 1px solid var(--line); background: #faf9f6; color: var(--ink);
+  font-size: 13px; padding: 6px 11px; border-radius: 6px; cursor: pointer; font-family: inherit;
+}
+.preset-btn:hover { background: #efede6; border-color: #c7cdd6; }
+.preset-btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+.error-box {
+  display: none; background: var(--bad-bg); border: 1px solid #e7b3ae; color: var(--bad);
+  border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px;
+}
+.error-box.show { display: block; }
+.error-box h2 { margin: 0 0 6px; font-size: 15px; }
+.error-box ul { margin: 0; padding-left: 18px; font-size: 13.5px; }
+
+.verdict-card {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 18px 20px; margin-bottom: 16px;
+  border-left: 5px solid var(--ink);
+}
+.verdict-card.status-both { border-left-color: var(--ok); }
+.verdict-card.status-only_a { border-left-color: var(--accent-a); }
+.verdict-card.status-only_b { border-left-color: var(--accent-b); }
+.verdict-card.status-neither { border-left-color: var(--bad); }
+.verdict-kicker { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.verdict-title { margin: 4px 0 6px; font-size: 20px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.verdict-sub { margin: 0 0 14px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+
+.kpi-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+}
+.kpi-box {
+  background: #faf9f6; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-width: 0;
+}
+.kpi-box.side-a { background: var(--accent-a-bg); border-color: #c8dcf2; }
+.kpi-box.side-b { background: var(--accent-b-bg); border-color: #eed4b8; }
+.kpi-label { font-size: 12.5px; color: var(--muted); margin-bottom: 4px; overflow-wrap: anywhere; }
+.kpi-val { font-size: 20px; font-weight: 700; font-family: var(--mono); line-height: 1.25; overflow-wrap: anywhere; }
+.kpi-meta { font-size: 12.5px; color: var(--muted); margin-top: 4px; overflow-wrap: anywhere; }
+.pill {
+  display: inline-block; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; vertical-align: middle; margin-left: 6px;
+}
+.pill.ok { background: var(--ok-bg); color: var(--ok); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); }
+
+.schemes-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px;
+}
+.panel {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; min-width: 0;
+}
+.panel.side-a { border-top: 3px solid var(--accent-a); }
+.panel.side-b { border-top: 3px solid var(--accent-b); }
+.panel-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;
+}
+.panel-tag {
+  font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 4px;
+}
+.side-a .panel-tag { background: var(--accent-a-bg); color: var(--accent-a); }
+.side-b .panel-tag { background: var(--accent-b-bg); color: var(--accent-b); }
+
+.mode-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.mode-tab {
+  appearance: none; border: 0; background: #faf9f6; color: var(--muted); padding: 5px 10px;
+  font-size: 12.5px; cursor: pointer; font-family: inherit;
+}
+.mode-tab.active { background: var(--ink); color: #fff; font-weight: 600; }
+
+.field { margin-bottom: 11px; }
+.field label.lbl { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; color: var(--ink); }
+.field input[type="text"], .field input[type="number"], .field select {
+  width: 100%; padding: 8px 10px; border: 1px solid #cbd2dc; border-radius: 6px;
+  font-size: 14px; font-family: inherit; background: #fff; color: var(--ink); min-width: 0;
+}
+.field input:focus, .field select:focus { outline: 2px solid #93b7e4; border-color: var(--accent-a); }
+.field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.check-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; margin-top: 4px;
+}
+.check-item {
+  display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer;
+  background: #faf9f6; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px;
+}
+.check-item input { margin: 0; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip-btn {
+  appearance: none; border: 1px solid var(--line); background: #f7f6f2; color: var(--ink);
+  font-size: 12px; padding: 3px 8px; border-radius: 4px; cursor: pointer; font-family: inherit;
+}
+.chip-btn:hover { background: #eae8df; }
+.hint { font-size: 12px; color: var(--muted); margin-top: 3px; }
+
+.criteria-panel {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 15px 18px; margin-bottom: 16px;
+}
+.criteria-title { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
+.criteria-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+}
+
+.section-card {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 18px 20px; margin-bottom: 16px;
+}
+.section-card h2 { margin: 0 0 6px; font-size: 17px; }
+.section-sub { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+
+/* Rate Ladder Table */
+table.ladder {
+  width: 100%; border-collapse: collapse; font-size: 14px;
+}
+table.ladder th, table.ladder td {
+  padding: 10px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle;
+}
+table.ladder th {
+  font-size: 12.5px; color: var(--muted); font-weight: 600; background: #faf9f6;
+}
+table.ladder tr.focus-row td { background: #f3f7fc; }
+.rate-name { font-weight: 600; }
+.rate-desc { font-size: 12px; color: var(--muted); }
+.mono { font-family: var(--mono); }
+.bar-wrap {
+  height: 7px; background: #eceef2; border-radius: 999px; overflow: hidden; margin-top: 5px; max-width: 160px;
+}
+.bar-fill { height: 100%; border-radius: 999px; }
+.bar-fill.a { background: var(--accent-a); }
+.bar-fill.b { background: var(--accent-b); }
+
+/* Suggestions */
+.sug-list { display: grid; gap: 10px; }
+.sug-item {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: #faf9f6;
+}
+.sug-item.infeasible { background: var(--warn-bg); border-color: var(--warn-line); }
+.sug-text { min-width: 0; flex: 1 1 260px; }
+.sug-title { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.sug-detail { font-size: 12.5px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+.btn {
+  appearance: none; border: 1px solid var(--ink); background: var(--ink); color: #fff;
+  padding: 7px 13px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
+}
+.btn:hover { opacity: 0.9; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-sec {
+  background: #fff; color: var(--ink); border-color: #c2c9d4;
+}
+.btn-sec:hover { background: #f2f4f7; }
+.undo-bar {
+  display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  background: #eef4fb; border: 1px solid #c3d9f2; border-radius: 8px; padding: 9px 12px; margin-bottom: 12px; font-size: 13px;
+}
+.undo-bar.show { display: flex; }
+
+.actions-bar {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+}
+.status-msg {
+  font-size: 12.5px; color: var(--muted); margin-top: 8px; min-height: 18px;
+}
+
+.notes-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
+  font-size: 13px; color: var(--muted);
+}
+.notes-grid h3 { margin: 0 0 6px; font-size: 14px; color: var(--ink); }
+.notes-grid ul { margin: 0; padding-left: 18px; }
+.notes-grid li { margin-bottom: 4px; }
+
+@media (max-width: 820px) {
+  .kpi-grid, .schemes-grid, .criteria-grid, .notes-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .wrap { padding: 12px 10px 36px; }
+  header.hero, .verdict-card, .panel, .criteria-panel, .section-card { padding: 14px; }
+  h1 { font-size: 20px; }
+  .verdict-title { font-size: 18px; }
+  .field-row { grid-template-columns: minmax(0, 1fr); }
+  table.ladder thead { display: none; }
+  table.ladder, table.ladder tbody, table.ladder tr, table.ladder td { display: block; width: 100%; }
+  table.ladder tr {
+    border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; padding: 10px 12px; background: #fff;
+  }
+  table.ladder tr.focus-row { border-color: var(--accent-a); background: #f5f9fe; }
+  table.ladder td {
+    border: 0; padding: 4px 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  }
+  table.ladder td::before {
+    content: attr(data-label); font-size: 12px; color: var(--muted); font-weight: 600; flex: 0 0 auto;
+  }
+  table.ladder td.cell-tier { display: block; padding-bottom: 6px; border-bottom: 1px dashed var(--line); margin-bottom: 4px; }
+  table.ladder td.cell-tier::before { display: none; }
+  .bar-wrap { max-width: 100%; width: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div class="hero-top">
+      <h1>设密码前算一下</h1>
+      <span class="badge-fic">默认场景为虚构示例 · 纯本地离线计算</span>
+    </div>
+    <p class="hero-desc">不输入真实密码，只填两套随机生成规则（字符集×长度 或 词表×词数），并排对照信息熵、组合空间与五档试探速率下的穷举耗时，并反推达标所需的最小改动。</p>
+    <div class="preset-row" id="presetRow"></div>
+  </header>
+
+  <div class="error-box" id="errorBox" role="alert">
+    <h2>输入有误，请修正后再看结果与导出</h2>
+    <ul id="errorList"></ul>
+  </div>
+
+  <section class="verdict-card" id="verdictCard">
+    <div class="verdict-kicker" id="verdictKicker">对照结论</div>
+    <div class="verdict-title" id="verdictTitle">—</div>
+    <p class="verdict-sub" id="verdictSub">—</p>
+    <div class="kpi-grid">
+      <div class="kpi-box side-a">
+        <div class="kpi-label" id="kpiALabel">方案 A</div>
+        <div class="kpi-val" id="kpiAVal">—</div>
+        <div class="kpi-meta" id="kpiAMeta">—</div>
+      </div>
+      <div class="kpi-box side-b">
+        <div class="kpi-label" id="kpiBLabel">方案 B</div>
+        <div class="kpi-val" id="kpiBVal">—</div>
+        <div class="kpi-meta" id="kpiBMeta">—</div>
+      </div>
+      <div class="kpi-box">
+        <div class="kpi-label">等效直译与差距</div>
+        <div class="kpi-val" id="kpiDiffVal">—</div>
+        <div class="kpi-meta" id="kpiDiffMeta">—</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="schemes-grid">
+    <div class="panel side-a" id="panelA">
+      <div class="panel-head">
+        <span class="panel-tag">方案 A</span>
+        <div class="mode-tabs" data-side="A">
+          <button type="button" class="mode-tab" data-mode="chars">随机字符</button>
+          <button type="button" class="mode-tab" data-mode="words">随机词组</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="lbl" for="a_name">方案名称（≤60 字）</label>
+        <input type="text" id="a_name" maxlength="60">
+      </div>
+      <div class="chars-fields" id="a_charsBox">
+        <div class="field">
+          <label class="check-item" style="margin-bottom:6px;">
+            <input type="checkbox" id="a_useCustomPool"> 使用自定义字符集大小（不勾则按下方勾选累加）
+          </label>
+          <div id="a_poolChecks" class="check-grid">
+            <label class="check-item"><input type="checkbox" id="a_lower"> 小写 a–z (26)</label>
+            <label class="check-item"><input type="checkbox" id="a_upper"> 大写 A–Z (26)</label>
+            <label class="check-item"><input type="checkbox" id="a_digits"> 数字 0–9 (10)</label>
+            <label class="check-item"><input type="checkbox" id="a_symbols"> 常见符号 (32)</label>
+          </div>
+          <div id="a_customPoolWrap" style="display:none; margin-top:6px;">
+            <label class="lbl" for="a_customPool">自定义字符集大小 N（2–100000）</label>
+            <input type="number" id="a_customPool" min="2" max="100000" step="1">
+          </div>
+        </div>
+        <div class="field">
+          <label class="lbl" for="a_length">密码长度 L（1–128 位）</label>
+          <input type="number" id="a_length" min="1" max="128" step="1">
+        </div>
+      </div>
+      <div class="words-fields" id="a_wordsBox" style="display:none;">
+        <div class="field">
+          <label class="lbl" for="a_wordlistSize">词表大小 W（100–1000000）</label>
+          <input type="number" id="a_wordlistSize" min="100" max="1000000" step="1">
+          <div class="chip-row" data-wl-side="A"></div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label class="lbl" for="a_wordCount">随机词数 k（1–20 个）</label>
+            <input type="number" id="a_wordCount" min="1" max="20" step="1">
+          </div>
+          <div class="field">
+            <label class="lbl" for="a_extraDigits">附加随机数字（0–12 位）</label>
+            <input type="number" id="a_extraDigits" min="0" max="12" step="1">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel side-b" id="panelB">
+      <div class="panel-head">
+        <span class="panel-tag">方案 B</span>
+        <div class="mode-tabs" data-side="B">
+          <button type="button" class="mode-tab" data-mode="chars">随机字符</button>
+          <button type="button" class="mode-tab" data-mode="words">随机词组</button>
+        </div>
+      </div>
+      <div class="field">
+        <label class="lbl" for="b_name">方案名称（≤60 字）</label>
+        <input type="text" id="b_name" maxlength="60">
+      </div>
+      <div class="chars-fields" id="b_charsBox">
+        <div class="field">
+          <label class="check-item" style="margin-bottom:6px;">
+            <input type="checkbox" id="b_useCustomPool"> 使用自定义字符集大小（不勾则按下方勾选累加）
+          </label>
+          <div id="b_poolChecks" class="check-grid">
+            <label class="check-item"><input type="checkbox" id="b_lower"> 小写 a–z (26)</label>
+            <label class="check-item"><input type="checkbox" id="b_upper"> 大写 A–Z (26)</label>
+            <label class="check-item"><input type="checkbox" id="b_digits"> 数字 0–9 (10)</label>
+            <label class="check-item"><input type="checkbox" id="b_symbols"> 常见符号 (32)</label>
+          </div>
+          <div id="b_customPoolWrap" style="display:none; margin-top:6px;">
+            <label class="lbl" for="b_customPool">自定义字符集大小 N（2–100000）</label>
+            <input type="number" id="b_customPool" min="2" max="100000" step="1">
+          </div>
+        </div>
+        <div class="field">
+          <label class="lbl" for="b_length">密码长度 L（1–128 位）</label>
+          <input type="number" id="b_length" min="1" max="128" step="1">
+        </div>
+      </div>
+      <div class="words-fields" id="b_wordsBox" style="display:none;">
+        <div class="field">
+          <label class="lbl" for="b_wordlistSize">词表大小 W（100–1000000）</label>
+          <input type="number" id="b_wordlistSize" min="100" max="1000000" step="1">
+          <div class="chip-row" data-wl-side="B"></div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label class="lbl" for="b_wordCount">随机词数 k（1–20 个）</label>
+            <input type="number" id="b_wordCount" min="1" max="20" step="1">
+          </div>
+          <div class="field">
+            <label class="lbl" for="b_extraDigits">附加随机数字（0–12 位）</label>
+            <input type="number" id="b_extraDigits" min="0" max="12" step="1">
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="criteria-panel">
+    <h2 class="criteria-title">评估口径与达标目标</h2>
+    <div class="criteria-grid">
+      <div class="field">
+        <label class="lbl" for="g_quantile">命中分位口径</label>
+        <select id="g_quantile">
+          <option value="avg">平均耗时（50% 命中）</option>
+          <option value="worst">最坏耗时（100% 穷尽）</option>
+          <option value="p1">前 1% 撞中（保守下界）</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="lbl" for="g_focusTier">重点防御速率档位</label>
+        <select id="g_focusTier">
+          <option value="online_throttled">在线限速试探（10^2 次/秒）</option>
+          <option value="slow_kdf">慢哈希离线（10^4 次/秒）</option>
+          <option value="mid_offline">中速离线单卡（10^8 次/秒）</option>
+          <option value="fast_offline">快哈希离线集群（10^10 次/秒）</option>
+          <option value="custom">自定义速率</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="lbl" for="g_customRate">自定义速率（次/秒）</label>
+        <input type="number" id="g_customRate" min="1" max="1e20" step="any">
+      </div>
+      <div class="field">
+        <label class="lbl" for="g_targetYears">目标扛住年限（年）</label>
+        <input type="number" id="g_targetYears" min="0.001" max="1000000000" step="any">
+      </div>
+    </div>
+  </section>
+
+  <section class="section-card" id="ladderSection">
+    <h2>五档试探速率阶梯对照</h2>
+    <p class="section-sub" id="ladderSub">高亮行为当前重点防御档位；进度条按对数刻度对比当前熵与达标门槛。</p>
+    <table class="ladder">
+      <thead>
+        <tr>
+          <th>假设速率档位</th>
+          <th>每秒试探次数</th>
+          <th id="thA">方案 A</th>
+          <th id="thB">方案 B</th>
+        </tr>
+      </thead>
+      <tbody id="ladderBody"></tbody>
+    </table>
+  </section>
+
+  <section class="section-card" id="sugSection">
+    <h2>达标最小改动（一键代回）</h2>
+    <p class="section-sub">按闭式公式反推满足当前重点档位与年限所需的最小长度或词数，点「采用」立即改写输入并重算。</p>
+    <div class="undo-bar" id="undoBar">
+      <span id="undoText">已采用建议。</span>
+      <button type="button" class="btn btn-sec" id="btnUndo">撤销上次采用</button>
+    </div>
+    <div class="sug-list" id="sugList"></div>
+  </section>
+
+  <section class="section-card">
+    <h2>导出与本机保存</h2>
+    <div class="actions-bar">
+      <button type="button" class="btn" id="btnCsv">下载 CSV</button>
+      <button type="button" class="btn" id="btnMd">下载 Markdown</button>
+      <button type="button" class="btn" id="btnPng">下载结果卡 PNG</button>
+      <button type="button" class="btn btn-sec" id="btnJson">导出 JSON 备份</button>
+      <button type="button" class="btn btn-sec" id="btnImport">导入 JSON 备份</button>
+      <input type="file" id="fileImport" accept=".json,application/json" style="display:none;">
+      <button type="button" class="btn btn-sec" id="btnSave">保存到本机</button>
+      <button type="button" class="btn btn-sec" id="btnReset">恢复默认</button>
+    </div>
+    <div class="status-msg" id="statusMsg" aria-live="polite"></div>
+  </section>
+
+  <section class="section-card">
+    <div class="notes-grid">
+      <div>
+        <h3>模型假设</h3>
+        <ul>
+          <li><strong>严格均匀独立随机</strong>：每位字符或每个词均由密码学安全随机数独立等概率抽取（如密码管理器随机生成或掷骰子）。</li>
+          <li><strong>纯穷举算术</strong>：1 年按 365.25 天（31,557,600 秒）计；信息熵 H = L·log₂(N) 或 k·log₂(W) + d·log₂(10)。</li>
+          <li><strong>参考速率为假设刻度</strong>：10² / 10⁴ / 10⁸ / 10¹⁰ 次/秒是常见量级参考，不代表任何具体网站或芯片实测值。</li>
+        </ul>
+      </div>
+      <div>
+        <h3>无法处理的情形（边界）</h3>
+        <ul>
+          <li><strong>不适用人脑自编密码</strong>：生日、姓名拼音、键盘规律或简单字符替换（如 P@ssw0rd）的实际抗破解力远低于公式值。</li>
+          <li><strong>不评估外部风险</strong>：不涉及字典攻击、撞库、钓鱼、木马、密码泄露查询或未来算力增长预测。</li>
+          <li><strong>不做合规认证</strong>：页面达标判定仅针对您设定的目标年限与速率假设，不构成安全或合规背书。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.AppCore = factory();
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const SECONDS_PER_YEAR = 365.25 * 86400; // 31,557,600 s
+  const LOG10_2 = Math.log10(2);
+  const LOG2_10 = Math.log2(10);
+  const LOG10_SEC_PER_YEAR = Math.log10(SECONDS_PER_YEAR);
+  const EPS = 1e-12;
+
+  const CHAR_POOLS = {
+    lower: { label: '小写字母 a–z', size: 26 },
+    upper: { label: '大写字母 A–Z', size: 26 },
+    digits: { label: '数字 0–9', size: 10 },
+    symbols: { label: '常见符号', size: 32 }
+  };
+
+  const WORDLIST_PRESETS = [
+    { size: 1296, label: 'EFF 短词表 (1,296)' },
+    { size: 3500, label: '常用汉字约 (3,500)' },
+    { size: 7776, label: 'EFF 长词表 (7,776)' },
+    { size: 20000, label: '双词表 (20,000)' }
+  ];
+
+  const RATE_TIERS = [
+    { id: 'online_throttled', label: '在线限速试探', desc: '常见网站限频假设', rate: 1e2 },
+    { id: 'slow_kdf', label: '慢哈希离线', desc: '高成本 KDF 假设', rate: 1e4 },
+    { id: 'mid_offline', label: '中速离线单卡', desc: '中等哈希单卡假设', rate: 1e8 },
+    { id: 'fast_offline', label: '快哈希离线集群', desc: '弱哈希/无盐集群假设', rate: 1e10 },
+    { id: 'custom', label: '自定义速率', desc: '按用户输入次/秒', rate: null }
+  ];
+
+  const QUANTILES = {
+    avg: { id: 'avg', label: '平均耗时（50% 命中）', shortLabel: '平均 50%', p: 0.5 },
+    worst: { id: 'worst', label: '最坏耗时（100% 穷尽）', shortLabel: '最坏 100%', p: 1.0 },
+    p1: { id: 'p1', label: '前 1% 撞中（保守下界）', shortLabel: '前 1%', p: 0.01 }
+  };
+
+  const LIMITS = {
+    nameMax: 60,
+    customPoolMin: 2,
+    customPoolMax: 100000,
+    lengthMin: 1,
+    lengthMax: 128,
+    wordlistMin: 100,
+    wordlistMax: 1000000,
+    wordCountMin: 1,
+    wordCountMax: 20,
+    extraDigitsMin: 0,
+    extraDigitsMax: 12,
+    customRateMin: 1,
+    customRateMax: 1e20,
+    targetYearsMin: 0.001,
+    targetYearsMax: 1e9
+  };
+
+  function defaultInput() {
+    return {
+      schemeA: {
+        name: '方案 A：8 位全字符随机',
+        mode: 'chars',
+        useCustomPool: false,
+        lower: true,
+        upper: true,
+        digits: true,
+        symbols: true,
+        customPool: 94,
+        length: 8,
+        wordlistSize: 7776,
+        wordCount: 4,
+        extraDigits: 0
+      },
+      schemeB: {
+        name: '方案 B：4 个随机词组',
+        mode: 'words',
+        useCustomPool: false,
+        lower: true,
+        upper: true,
+        digits: true,
+        symbols: true,
+        customPool: 94,
+        length: 10,
+        wordlistSize: 7776,
+        wordCount: 4,
+        extraDigits: 0
+      },
+      quantile: 'avg',
+      focusTier: 'fast_offline',
+      customRate: 1e6,
+      targetYears: 100
+    };
+  }
+
+  const PRESET_SCENARIOS = [
+    {
+      id: 'default',
+      label: '默认示例：8 位全字符 vs 4 个随机词',
+      note: '虚构示例，快哈希 10^10 次/秒下均不达 100 年',
+      input: defaultInput()
+    },
+    {
+      id: 'pin_vs_alpha',
+      label: '6 位数字 PIN vs 12 位小写字母',
+      note: '虚构示例，对比在线限速 100 次/秒与离线场景',
+      input: {
+        schemeA: {
+          name: '6 位纯数字',
+          mode: 'chars', useCustomPool: false,
+          lower: false, upper: false, digits: true, symbols: false,
+          customPool: 10, length: 6, wordlistSize: 7776, wordCount: 4, extraDigits: 0
+        },
+        schemeB: {
+          name: '12 位小写字母',
+          mode: 'chars', useCustomPool: false,
+          lower: true, upper: false, digits: false, symbols: false,
+          customPool: 26, length: 12, wordlistSize: 7776, wordCount: 4, extraDigits: 0
+        },
+        quantile: 'avg',
+        focusTier: 'online_throttled',
+        customRate: 1e6,
+        targetYears: 10
+      }
+    },
+    {
+      id: 'master_vault',
+      label: '主密码对比：14 位全字符 vs 6 个 EFF 词',
+      note: '虚构示例，高强度长期口令对照',
+      input: {
+        schemeA: {
+          name: '14 位全字符随机',
+          mode: 'chars', useCustomPool: false,
+          lower: true, upper: true, digits: true, symbols: true,
+          customPool: 94, length: 14, wordlistSize: 7776, wordCount: 5, extraDigits: 0
+        },
+        schemeB: {
+          name: '6 个 EFF 随机词',
+          mode: 'words', useCustomPool: false,
+          lower: true, upper: true, digits: true, symbols: true,
+          customPool: 94, length: 14, wordlistSize: 7776, wordCount: 6, extraDigits: 0
+        },
+        quantile: 'p1',
+        focusTier: 'fast_offline',
+        customRate: 1e6,
+        targetYears: 1000
+      }
+    }
+  ];
+
+  function isStrictInt(v) {
+    return typeof v === 'number' && Number.isFinite(v) && Number.isInteger(v);
+  }
+
+  function isFiniteNum(v) {
+    return typeof v === 'number' && Number.isFinite(v);
+  }
+
+  function clone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function validateScheme(s, prefix, errors) {
+    if (!s || typeof s !== 'object') {
+      errors.push({ field: prefix, message: prefix + ' 配置缺失' });
+      return null;
+    }
+    const name = typeof s.name === 'string' ? s.name.trim() : '';
+    if (!name || name.length > LIMITS.nameMax) {
+      errors.push({ field: prefix + '.name', message: prefix + ' 名称须为 1–' + LIMITS.nameMax + ' 字' });
+    }
+    if (s.mode !== 'chars' && s.mode !== 'words') {
+      errors.push({ field: prefix + '.mode', message: prefix + ' 模式必须为 chars 或 words' });
+      return null;
+    }
+    if (s.mode === 'chars') {
+      const useCustom = Boolean(s.useCustomPool);
+      let poolSize = 0;
+      if (useCustom) {
+        if (!isStrictInt(s.customPool) || s.customPool < LIMITS.customPoolMin || s.customPool > LIMITS.customPoolMax) {
+          errors.push({
+            field: prefix + '.customPool',
+            message: prefix + ' 自定义字符池须为 ' + LIMITS.customPoolMin + '–' + LIMITS.customPoolMax + ' 的整数'
+          });
+        } else {
+          poolSize = s.customPool;
+        }
+      } else {
+        if (s.lower) poolSize += CHAR_POOLS.lower.size;
+        if (s.upper) poolSize += CHAR_POOLS.upper.size;
+        if (s.digits) poolSize += CHAR_POOLS.digits.size;
+        if (s.symbols) poolSize += CHAR_POOLS.symbols.size;
+        if (poolSize < 2) {
+          errors.push({ field: prefix + '.pool', message: prefix + ' 至少勾选一类字符集' });
+        }
+      }
+      if (!isStrictInt(s.length) || s.length < LIMITS.lengthMin || s.length > LIMITS.lengthMax) {
+        errors.push({
+          field: prefix + '.length',
+          message: prefix + ' 长度须为 ' + LIMITS.lengthMin + '–' + LIMITS.lengthMax + ' 的整数'
+        });
+      }
+      return { name, mode: 'chars', useCustomPool: useCustom, poolSize, length: s.length };
+    }
+
+    // words mode
+    if (!isStrictInt(s.wordlistSize) || s.wordlistSize < LIMITS.wordlistMin || s.wordlistSize > LIMITS.wordlistMax) {
+      errors.push({
+        field: prefix + '.wordlistSize',
+        message: prefix + ' 词表大小须为 ' + LIMITS.wordlistMin + '–' + LIMITS.wordlistMax + ' 的整数'
+      });
+    }
+    if (!isStrictInt(s.wordCount) || s.wordCount < LIMITS.wordCountMin || s.wordCount > LIMITS.wordCountMax) {
+      errors.push({
+        field: prefix + '.wordCount',
+        message: prefix + ' 词数须为 ' + LIMITS.wordCountMin + '–' + LIMITS.wordCountMax + ' 的整数'
+      });
+    }
+    if (!isStrictInt(s.extraDigits) || s.extraDigits < LIMITS.extraDigitsMin || s.extraDigits > LIMITS.extraDigitsMax) {
+      errors.push({
+        field: prefix + '.extraDigits',
+        message: prefix + ' 附加随机数字位数须为 ' + LIMITS.extraDigitsMin + '–' + LIMITS.extraDigitsMax + ' 的整数'
+      });
+    }
+    return {
+      name,
+      mode: 'words',
+      wordlistSize: s.wordlistSize,
+      wordCount: s.wordCount,
+      extraDigits: s.extraDigits
+    };
+  }
+
+  function formatSci(log10Val) {
+    if (!Number.isFinite(log10Val)) return '—';
+    if (log10Val < 6 && log10Val >= 0) {
+      const v = Math.pow(10, log10Val);
+      if (v >= 100) return Math.round(v).toLocaleString('en-US');
+      return Number(v.toPrecision(3)).toString();
+    }
+    const exp = Math.floor(log10Val);
+    const mant = Math.pow(10, log10Val - exp);
+    const mStr = mant >= 9.995 ? '1.00' : mant.toFixed(2);
+    const adjExp = mant >= 9.995 ? exp + 1 : exp;
+    return mStr + ' × 10^' + adjExp;
+  }
+
+  function formatRate(rate) {
+    if (!isFiniteNum(rate) || rate <= 0) return '—';
+    const l = Math.log10(rate);
+    if (Number.isInteger(l) && l >= 2) {
+      return '10^' + l + ' 次/秒';
+    }
+    if (rate < 1e6) return Number(rate.toPrecision(4)).toLocaleString('en-US') + ' 次/秒';
+    return formatSci(l) + ' 次/秒';
+  }
+
+  function formatDuration(log10Sec) {
+    if (!Number.isFinite(log10Sec)) return '—';
+    if (log10Sec < -3) return '< 1 毫秒';
+    if (log10Sec < 0) {
+      const ms = Math.pow(10, log10Sec + 3);
+      return ms.toFixed(ms < 10 ? 1 : 0) + ' 毫秒';
+    }
+    const sec = log10Sec < 15 ? Math.pow(10, log10Sec) : Infinity;
+    if (sec < 60) return sec.toFixed(sec < 10 ? 2 : 1) + ' 秒';
+    if (sec < 3600) return (sec / 60).toFixed(sec < 600 ? 2 : 1) + ' 分钟';
+    if (sec < 86400) return (sec / 3600).toFixed(sec < 36000 ? 2 : 1) + ' 小时';
+    if (sec < SECONDS_PER_YEAR) return (sec / 86400).toFixed(sec < 86400 * 10 ? 2 : 1) + ' 天';
+
+    const log10Years = log10Sec - LOG10_SEC_PER_YEAR;
+    if (log10Years < 4) {
+      const y = Math.pow(10, log10Years);
+      return (y < 10 ? y.toFixed(2) : y < 100 ? y.toFixed(1) : Math.round(y).toLocaleString('en-US')) + ' 年';
+    }
+    if (log10Years < 8) {
+      const wy = Math.pow(10, log10Years - 4);
+      return (wy < 10 ? wy.toFixed(2) : wy < 100 ? wy.toFixed(1) : Math.round(wy).toLocaleString('en-US')) + ' 万年';
+    }
+    if (log10Years < 12) {
+      const yy = Math.pow(10, log10Years - 8);
+      return (yy < 10 ? yy.toFixed(2) : yy < 100 ? yy.toFixed(1) : Math.round(yy).toLocaleString('en-US')) + ' 亿年';
+    }
+    const exp = Math.floor(log10Years);
+    const mant = Math.pow(10, log10Years - exp);
+    const mStr = mant >= 9.995 ? '1.0' : mant.toFixed(1);
+    const adjExp = mant >= 9.995 ? exp + 1 : exp;
+    return mStr + ' × 10^' + adjExp + ' 年';
+  }
+
+  function describeScheme(raw, norm) {
+    if (norm.mode === 'chars') {
+      if (norm.useCustomPool) {
+        return '自定义 ' + norm.poolSize + ' 字符池 × ' + norm.length + ' 位';
+      }
+      const parts = [];
+      if (raw.lower) parts.push('小写');
+      if (raw.upper) parts.push('大写');
+      if (raw.digits) parts.push('数字');
+      if (raw.symbols) parts.push('符号');
+      return parts.join('+') + '（' + norm.poolSize + ' 字符）× ' + norm.length + ' 位';
+    }
+    const base = norm.wordlistSize.toLocaleString('en-US') + ' 词表 × ' + norm.wordCount + ' 词';
+    return norm.extraDigits > 0 ? base + ' + ' + norm.extraDigits + ' 位数字' : base;
+  }
+
+  function evaluateScheme(raw, norm, tiers, focusTierId, p, targetYears, reqEntropyBits) {
+    let entropyBits = 0;
+    let bitsPerUnit = 0;
+    if (norm.mode === 'chars') {
+      bitsPerUnit = Math.log2(norm.poolSize);
+      entropyBits = norm.length * bitsPerUnit;
+    } else {
+      bitsPerUnit = Math.log2(norm.wordlistSize);
+      entropyBits = norm.wordCount * bitsPerUnit + norm.extraDigits * LOG2_10;
+    }
+    const log10Space = entropyBits * LOG10_2;
+    const log10TargetYears = Math.log10(targetYears);
+
+    const tierResults = tiers.map(function (t) {
+      const log10Sec = Math.log10(p) + log10Space - Math.log10(t.rate);
+      const log10Years = log10Sec - LOG10_SEC_PER_YEAR;
+      const meets = log10Years >= log10TargetYears - EPS;
+      return {
+        id: t.id,
+        label: t.label,
+        desc: t.desc,
+        rate: t.rate,
+        rateText: formatRate(t.rate),
+        log10Sec: log10Sec,
+        log10Years: log10Years,
+        durationText: formatDuration(log10Sec),
+        meetsTarget: meets
+      };
+    });
+
+    const focusResult = tierResults.find(function (tr) { return tr.id === focusTierId; });
+    const meetsFocus = entropyBits >= reqEntropyBits - EPS;
+    const entropyGapBits = Math.max(0, reqEntropyBits - entropyBits);
+
+    // Compute minimum upgrades to reach reqEntropyBits
+    const upgrades = [];
+    if (norm.mode === 'chars') {
+      const minLen = reqEntropyBits <= EPS ? 1 : Math.max(1, Math.ceil((reqEntropyBits - EPS) / bitsPerUnit));
+      upgrades.push({
+        kind: 'chars_length',
+        feasible: minLen <= LIMITS.lengthMax,
+        requiredValue: minLen,
+        currentValue: norm.length,
+        delta: minLen - norm.length,
+        alreadyMet: meetsFocus,
+        resultEntropy: minLen * bitsPerUnit
+      });
+      if (norm.poolSize < 94) {
+        const minLen94 = reqEntropyBits <= EPS ? 1 : Math.max(1, Math.ceil((reqEntropyBits - EPS) / Math.log2(94)));
+        upgrades.push({
+          kind: 'chars_full94',
+          feasible: minLen94 <= LIMITS.lengthMax,
+          requiredValue: minLen94,
+          currentValue: norm.length,
+          delta: minLen94 - norm.length,
+          alreadyMet: norm.length >= minLen94,
+          resultEntropy: Math.max(norm.length, minLen94) * Math.log2(94)
+        });
+      }
+    } else {
+      const remForWords = Math.max(0, reqEntropyBits - norm.extraDigits * LOG2_10);
+      const minWords = remForWords <= EPS ? 1 : Math.max(1, Math.ceil((remForWords - EPS) / bitsPerUnit));
+      upgrades.push({
+        kind: 'words_count',
+        feasible: minWords <= LIMITS.wordCountMax,
+        requiredValue: minWords,
+        currentValue: norm.wordCount,
+        delta: minWords - norm.wordCount,
+        alreadyMet: meetsFocus,
+        resultEntropy: minWords * bitsPerUnit + norm.extraDigits * LOG2_10
+      });
+      const remForDigits = Math.max(0, reqEntropyBits - norm.wordCount * bitsPerUnit);
+      const minDigits = remForDigits <= EPS ? 0 : Math.ceil((remForDigits - EPS) / LOG2_10);
+      upgrades.push({
+        kind: 'words_digits',
+        feasible: minDigits <= LIMITS.extraDigitsMax,
+        requiredValue: minDigits,
+        currentValue: norm.extraDigits,
+        delta: minDigits - norm.extraDigits,
+        alreadyMet: meetsFocus,
+        resultEntropy: norm.wordCount * bitsPerUnit + minDigits * LOG2_10
+      });
+      if (norm.wordlistSize < 7776) {
+        const minWords7776 = remForWords <= EPS ? 1 : Math.max(1, Math.ceil((remForWords - EPS) / Math.log2(7776)));
+        upgrades.push({
+          kind: 'words_eff7776',
+          feasible: minWords7776 <= LIMITS.wordCountMax,
+          requiredValue: minWords7776,
+          currentValue: norm.wordCount,
+          delta: minWords7776 - norm.wordCount,
+          alreadyMet: norm.wordCount >= minWords7776,
+          resultEntropy: Math.max(norm.wordCount, minWords7776) * Math.log2(7776) + norm.extraDigits * LOG2_10
+        });
+      }
+    }
+
+    return {
+      name: norm.name,
+      mode: norm.mode,
+      summary: describeScheme(raw, norm),
+      bitsPerUnit: bitsPerUnit,
+      entropyBits: entropyBits,
+      log10Space: log10Space,
+      spaceText: formatSci(log10Space),
+      meetsFocus: meetsFocus,
+      entropyGapBits: entropyGapBits,
+      focusResult: focusResult,
+      tierResults: tierResults,
+      upgrades: upgrades
+    };
+  }
+
+  function buildSuggestions(resA, resB, input, reqEntropyBits) {
+    const list = [];
+    function addFor(side, res, schemeObj) {
+      const key = side === 'A' ? 'schemeA' : 'schemeB';
+      if (res.meetsFocus) return;
+      for (let i = 0; i < res.upgrades.length; i++) {
+        const u = res.upgrades[i];
+        if (u.kind === 'chars_length') {
+          if (u.feasible) {
+            const next = clone(input);
+            next[key].length = u.requiredValue;
+            list.push({
+              id: side + '_len',
+              side: side,
+              feasible: true,
+              title: res.name + '：加长到 ' + u.requiredValue + ' 位（+' + u.delta + ' 位）',
+              detail: '保持当前字符池，熵升至 ' + u.resultEntropy.toFixed(2) + ' bit，满足目标 ' + reqEntropyBits.toFixed(2) + ' bit',
+              nextInput: next
+            });
+          } else {
+            list.push({
+              id: side + '_len_oob',
+              side: side,
+              feasible: false,
+              title: res.name + '：保持当前字符池需 ' + u.requiredValue + ' 位（超出 128 位上限）',
+              detail: '请扩大字符池或降低重点防御速率/目标年限',
+              nextInput: null
+            });
+          }
+        } else if (u.kind === 'chars_full94') {
+          if (u.feasible) {
+            const next = clone(input);
+            next[key].useCustomPool = false;
+            next[key].lower = true;
+            next[key].upper = true;
+            next[key].digits = true;
+            next[key].symbols = true;
+            next[key].length = Math.max(schemeObj.length, u.requiredValue);
+            list.push({
+              id: side + '_full94',
+              side: side,
+              feasible: true,
+              title: res.name + '：切全字符集（94）并设 ' + next[key].length + ' 位',
+              detail: '熵升至 ' + u.resultEntropy.toFixed(2) + ' bit，一步达标',
+              nextInput: next
+            });
+          }
+        } else if (u.kind === 'words_count') {
+          if (u.feasible) {
+            const next = clone(input);
+            next[key].wordCount = u.requiredValue;
+            list.push({
+              id: side + '_words',
+              side: side,
+              feasible: true,
+              title: res.name + '：增加到 ' + u.requiredValue + ' 个词（+' + u.delta + ' 词）',
+              detail: '保持当前词表，熵升至 ' + u.resultEntropy.toFixed(2) + ' bit，满足目标 ' + reqEntropyBits.toFixed(2) + ' bit',
+              nextInput: next
+            });
+          } else {
+            list.push({
+              id: side + '_words_oob',
+              side: side,
+              feasible: false,
+              title: res.name + '：保持当前词表需 ' + u.requiredValue + ' 个词（超出 20 词上限）',
+              detail: '请改用更大词表或补充附加随机数字',
+              nextInput: null
+            });
+          }
+        } else if (u.kind === 'words_digits') {
+          if (u.feasible && u.delta > 0) {
+            const next = clone(input);
+            next[key].extraDigits = u.requiredValue;
+            list.push({
+              id: side + '_digits',
+              side: side,
+              feasible: true,
+              title: res.name + '：词数不变，补 ' + u.requiredValue + ' 位随机数字',
+              detail: '熵升至 ' + u.resultEntropy.toFixed(2) + ' bit，满足目标',
+              nextInput: next
+            });
+          }
+        } else if (u.kind === 'words_eff7776') {
+          if (u.feasible) {
+            const next = clone(input);
+            next[key].wordlistSize = 7776;
+            next[key].wordCount = Math.max(schemeObj.wordCount, u.requiredValue);
+            list.push({
+              id: side + '_eff7776',
+              side: side,
+              feasible: true,
+              title: res.name + '：换 EFF 7,776 词表并设 ' + next[key].wordCount + ' 词',
+              detail: '熵升至 ' + u.resultEntropy.toFixed(2) + ' bit，一步达标',
+              nextInput: next
+            });
+          }
+        }
+      }
+    }
+    addFor('A', resA, input.schemeA);
+    addFor('B', resB, input.schemeB);
+    return list;
+  }
+
+  function compute(input) {
+    const errors = [];
+    if (!input || typeof input !== 'object') {
+      return { ok: false, errors: [{ field: 'root', message: '输入不能为空' }] };
+    }
+    const normA = validateScheme(input.schemeA, '方案 A', errors);
+    const normB = validateScheme(input.schemeB, '方案 B', errors);
+
+    const q = QUANTILES[input.quantile];
+    if (!q) {
+      errors.push({ field: 'quantile', message: '命中分位口径无效' });
+    }
+    const tierIds = RATE_TIERS.map(function (t) { return t.id; });
+    if (tierIds.indexOf(input.focusTier) === -1) {
+      errors.push({ field: 'focusTier', message: '重点防御速率档位无效' });
+    }
+    if (!isFiniteNum(input.customRate) || input.customRate < LIMITS.customRateMin || input.customRate > LIMITS.customRateMax) {
+      errors.push({ field: 'customRate', message: '自定义速率须在 1 到 10^20 次/秒之间' });
+    }
+    if (!isFiniteNum(input.targetYears) || input.targetYears < LIMITS.targetYearsMin || input.targetYears > LIMITS.targetYearsMax) {
+      errors.push({ field: 'targetYears', message: '目标扛住年限须在 0.001 到 10^9 年之间' });
+    }
+
+    if (errors.length > 0) {
+      return { ok: false, errors: errors };
+    }
+
+    const tiers = RATE_TIERS.map(function (t) {
+      return {
+        id: t.id,
+        label: t.label,
+        desc: t.desc,
+        rate: t.id === 'custom' ? input.customRate : t.rate
+      };
+    });
+    const focusTierObj = tiers.find(function (t) { return t.id === input.focusTier; });
+    const reqEntropyBits = Math.log2(input.targetYears) + Math.log2(SECONDS_PER_YEAR) + Math.log2(focusTierObj.rate) - Math.log2(q.p);
+
+    const resA = evaluateScheme(input.schemeA, normA, tiers, input.focusTier, q.p, input.targetYears, reqEntropyBits);
+    const resB = evaluateScheme(input.schemeB, normB, tiers, input.focusTier, q.p, input.targetYears, reqEntropyBits);
+
+    const deltaBits = resB.entropyBits - resA.entropyBits;
+    const absDeltaBits = Math.abs(deltaBits);
+    const winner = absDeltaBits < 1e-9 ? 'tie' : (deltaBits > 0 ? 'B' : 'A');
+    const ratioLog10 = absDeltaBits * LOG10_2;
+    const ratioText = absDeltaBits < 1e-9 ? '1 倍（相等）' : (formatSci(ratioLog10) + ' 倍');
+
+    const bEquivInA = resB.entropyBits / resA.bitsPerUnit;
+    const aEquivInB = resA.entropyBits / resB.bitsPerUnit;
+    const unitA = normA.mode === 'chars' ? '位（按方案 A 字符池）' : '词（按方案 A 词表）';
+    const unitB = normB.mode === 'chars' ? '位（按方案 B 字符池）' : '词（按方案 B 词表）';
+
+    let statusCode = 'neither';
+    let verdictHeadline = '';
+    let verdictSub = '';
+    if (resA.meetsFocus && resB.meetsFocus) {
+      statusCode = 'both';
+      verdictHeadline = winner === 'tie'
+        ? '两套方案均达标，组合空间相同'
+        : '两套方案均达标，' + (winner === 'A' ? resA.name : resB.name) + '空间更大';
+      verdictSub = '在「' + focusTierObj.label + '（' + formatRate(focusTierObj.rate) + '）」下，均达到 ' + input.targetYears + ' 年目标（需 ' + Math.max(0, reqEntropyBits).toFixed(2) + ' bit）。';
+    } else if (resA.meetsFocus && !resB.meetsFocus) {
+      statusCode = 'only_a';
+      verdictHeadline = resA.name + '达标，' + resB.name + '未达标';
+      verdictSub = resB.name + '在重点档位下仅 ' + resB.focusResult.durationText + '，距目标还差 ' + resB.entropyGapBits.toFixed(2) + ' bit。';
+    } else if (!resA.meetsFocus && resB.meetsFocus) {
+      statusCode = 'only_b';
+      verdictHeadline = resB.name + '达标，' + resA.name + '未达标';
+      verdictSub = resA.name + '在重点档位下仅 ' + resA.focusResult.durationText + '，距目标还差 ' + resA.entropyGapBits.toFixed(2) + ' bit。';
+    } else {
+      statusCode = 'neither';
+      verdictHeadline = '两套方案在当前假设下均未达标';
+      verdictSub = '重点档位（' + formatRate(focusTierObj.rate) + '）扛住 ' + input.targetYears + ' 年至少需 ' + Math.max(0, reqEntropyBits).toFixed(2) + ' bit；A 差 ' + resA.entropyGapBits.toFixed(2) + ' bit，B 差 ' + resB.entropyGapBits.toFixed(2) + ' bit。';
+    }
+
+    const suggestions = buildSuggestions(resA, resB, input, reqEntropyBits);
+
+    return {
+      ok: true,
+      errors: [],
+      input: clone(input),
+      settings: {
+        quantile: q,
+        focusTier: focusTierObj,
+        targetYears: input.targetYears,
+        reqEntropyBits: reqEntropyBits,
+        reqLog10Space: reqEntropyBits * LOG10_2
+      },
+      schemeA: resA,
+      schemeB: resB,
+      comparison: {
+        winner: winner,
+        deltaBits: deltaBits,
+        absDeltaBits: absDeltaBits,
+        ratioLog10: ratioLog10,
+        ratioText: ratioText,
+        bEquivInA: bEquivInA,
+        aEquivInB: aEquivInB,
+        unitA: unitA,
+        unitB: unitB
+      },
+      verdict: {
+        statusCode: statusCode,
+        headline: verdictHeadline,
+        sub: verdictSub
+      },
+      suggestions: suggestions
+    };
+  }
+
+  function csvCell(val) {
+    const s = String(val == null ? '' : val);
+    const needsFormulaGuard = /^[=+@\t\r]/.test(s) || (/^-/.test(s) && !/^-[0-9]+(\.[0-9]+)?(%| bit| 倍)?$/.test(s));
+    const safe = needsFormulaGuard ? "'" + s : s;
+    if (/[",\n\r]/.test(safe)) {
+      return '"' + safe.replace(/"/g, '""') + '"';
+    }
+    return safe;
+  }
+
+  function toCSV(result) {
+    if (!result || !result.ok) return '';
+    const rows = [
+      ['速率档位', '每秒试探次数', result.schemeA.name + ' 耗时', result.schemeA.name + ' 达标', result.schemeB.name + ' 耗时', result.schemeB.name + ' 达标']
+    ];
+    for (let i = 0; i < result.schemeA.tierResults.length; i++) {
+      const ta = result.schemeA.tierResults[i];
+      const tb = result.schemeB.tierResults[i];
+      rows.push([
+        ta.label,
+        ta.rateText,
+        ta.durationText,
+        ta.meetsTarget ? '达标' : '未达标',
+        tb.durationText,
+        tb.meetsTarget ? '达标' : '未达标'
+      ]);
+    }
+    rows.push([]);
+    rows.push(['摘要项', result.schemeA.name, result.schemeB.name, '口径与说明', '', '']);
+    rows.push(['规则配置', result.schemeA.summary, result.schemeB.summary, result.settings.quantile.label, '', '']);
+    rows.push(['信息熵 (bit)', result.schemeA.entropyBits.toFixed(2), result.schemeB.entropyBits.toFixed(2), '达标门槛 ' + Math.max(0, result.settings.reqEntropyBits).toFixed(2) + ' bit', '', '']);
+    rows.push(['组合空间', result.schemeA.spaceText, result.schemeB.spaceText, '目标 ' + result.settings.targetYears + ' 年 @ ' + result.settings.focusTier.label, '', '']);
+    return '\uFEFF' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
+  }
+
+  function toMarkdown(result) {
+    if (!result || !result.ok) return '';
+    const lines = [
+      '# 设密码前算一下 · 对照报告',
+      '',
+      '> 说明：以下按「严格均匀独立随机生成 + 纯穷举」公式计算，不适用于人脑自编或常见规律密码；参考速率为假设刻度，非特定网站实测。',
+      '',
+      '## 核心结论',
+      '- **结论**：' + result.verdict.headline,
+      '- **说明**：' + result.verdict.sub,
+      '- **口径**：' + result.settings.quantile.label + '；重点档位：' + result.settings.focusTier.label + '（' + formatRate(result.settings.focusTier.rate) + '）；目标年限：' + result.settings.targetYears + ' 年（门槛 ' + Math.max(0, result.settings.reqEntropyBits).toFixed(2) + ' bit）',
+      '',
+      '## 两套方案对照',
+      '| 指标 | ' + result.schemeA.name + ' | ' + result.schemeB.name + ' |',
+      '|---|---|---|',
+      '| 生成规则 | ' + result.schemeA.summary + ' | ' + result.schemeB.summary + ' |',
+      '| 信息熵 | ' + result.schemeA.entropyBits.toFixed(2) + ' bit | ' + result.schemeB.entropyBits.toFixed(2) + ' bit |',
+      '| 组合空间 | ' + result.schemeA.spaceText + ' | ' + result.schemeB.spaceText + ' |',
+      '| 重点档位耗时 | ' + result.schemeA.focusResult.durationText + ' | ' + result.schemeB.focusResult.durationText + ' |',
+      '| 重点档位判定 | ' + (result.schemeA.meetsFocus ? '达标' : '未达标（差 ' + result.schemeA.entropyGapBits.toFixed(2) + ' bit）') + ' | ' + (result.schemeB.meetsFocus ? '达标' : '未达标（差 ' + result.schemeB.entropyGapBits.toFixed(2) + ' bit）') + ' |',
+      '',
+      '## 五档试探速率阶梯',
+      '| 档位 | 速率 | ' + result.schemeA.name + ' | ' + result.schemeB.name + ' |',
+      '|---|---|---|---|'
+    ];
+    for (let i = 0; i < result.schemeA.tierResults.length; i++) {
+      const ta = result.schemeA.tierResults[i];
+      const tb = result.schemeB.tierResults[i];
+      lines.push('| ' + ta.label + ' | ' + ta.rateText + ' | ' + ta.durationText + '（' + (ta.meetsTarget ? '达标' : '未达标') + '） | ' + tb.durationText + '（' + (tb.meetsTarget ? '达标' : '未达标') + '） |');
+    }
+    if (result.suggestions.length > 0) {
+      lines.push('', '## 达标最小改动建议');
+      for (let i = 0; i < result.suggestions.length; i++) {
+        lines.push('- ' + result.suggestions[i].title + '：' + result.suggestions[i].detail);
+      }
+    }
+    return lines.join('\n') + '\n';
+  }
+
+  return {
+    SECONDS_PER_YEAR,
+    CHAR_POOLS,
+    WORDLIST_PRESETS,
+    RATE_TIERS,
+    QUANTILES,
+    LIMITS,
+    PRESET_SCENARIOS,
+    defaultInput,
+    compute,
+    formatSci,
+    formatRate,
+    formatDuration,
+    toCSV,
+    toMarkdown,
+    clone
+  };
+});
+
+</script>
+<script>
+(function () {
+  'use strict';
+  const core = window.AppCore;
+  const STORAGE_KEY = 'password_math_v1_state';
+
+  let state = core.defaultInput();
+  let lastResult = null;
+  let undoSnapshot = null;
+  let undoLabel = '';
+
+  const $ = function (id) { return document.getElementById(id); };
+
+  function setStatus(msg) {
+    $('statusMsg').textContent = msg;
+  }
+
+  function numVal(id) {
+    const raw = $(id).value.trim();
+    if (raw === '') return NaN;
+    return Number(raw);
+  }
+
+  function readSchemeFromForm(prefix, currentMode) {
+    return {
+      name: $(prefix + '_name').value,
+      mode: currentMode,
+      useCustomPool: $(prefix + '_useCustomPool').checked,
+      lower: $(prefix + '_lower').checked,
+      upper: $(prefix + '_upper').checked,
+      digits: $(prefix + '_digits').checked,
+      symbols: $(prefix + '_symbols').checked,
+      customPool: numVal(prefix + '_customPool'),
+      length: numVal(prefix + '_length'),
+      wordlistSize: numVal(prefix + '_wordlistSize'),
+      wordCount: numVal(prefix + '_wordCount'),
+      extraDigits: numVal(prefix + '_extraDigits')
+    };
+  }
+
+  function readForm() {
+    return {
+      schemeA: readSchemeFromForm('a', state.schemeA.mode),
+      schemeB: readSchemeFromForm('b', state.schemeB.mode),
+      quantile: $('g_quantile').value,
+      focusTier: $('g_focusTier').value,
+      customRate: numVal('g_customRate'),
+      targetYears: numVal('g_targetYears')
+    };
+  }
+
+  function writeSchemeToForm(prefix, s) {
+    $(prefix + '_name').value = s.name;
+    $(prefix + '_useCustomPool').checked = Boolean(s.useCustomPool);
+    $(prefix + '_lower').checked = Boolean(s.lower);
+    $(prefix + '_upper').checked = Boolean(s.upper);
+    $(prefix + '_digits').checked = Boolean(s.digits);
+    $(prefix + '_symbols').checked = Boolean(s.symbols);
+    $(prefix + '_customPool').value = Number.isFinite(s.customPool) ? String(s.customPool) : '';
+    $(prefix + '_length').value = Number.isFinite(s.length) ? String(s.length) : '';
+    $(prefix + '_wordlistSize').value = Number.isFinite(s.wordlistSize) ? String(s.wordlistSize) : '';
+    $(prefix + '_wordCount').value = Number.isFinite(s.wordCount) ? String(s.wordCount) : '';
+    $(prefix + '_extraDigits').value = Number.isFinite(s.extraDigits) ? String(s.extraDigits) : '';
+
+    const isChars = s.mode === 'chars';
+    $(prefix + '_charsBox').style.display = isChars ? '' : 'none';
+    $(prefix + '_wordsBox').style.display = isChars ? 'none' : '';
+    $(prefix + '_poolChecks').style.display = s.useCustomPool ? 'none' : '';
+    $(prefix + '_customPoolWrap').style.display = s.useCustomPool ? '' : 'none';
+
+    const side = prefix.toUpperCase();
+    document.querySelectorAll('.mode-tabs[data-side="' + side + '"] .mode-tab').forEach(function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-mode') === s.mode);
+    });
+  }
+
+  function writeForm(inp) {
+    writeSchemeToForm('a', inp.schemeA);
+    writeSchemeToForm('b', inp.schemeB);
+    $('g_quantile').value = inp.quantile;
+    $('g_focusTier').value = inp.focusTier;
+    $('g_customRate').value = Number.isFinite(inp.customRate) ? String(inp.customRate) : '';
+    $('g_targetYears').value = Number.isFinite(inp.targetYears) ? String(inp.targetYears) : '';
+  }
+
+  function setExportsEnabled(enabled) {
+    ['btnCsv', 'btnMd', 'btnPng', 'btnJson'].forEach(function (id) {
+      $(id).disabled = !enabled;
+    });
+  }
+
+  function clearResultsForError(errors) {
+    const box = $('errorBox');
+    const ul = $('errorList');
+    ul.innerHTML = '';
+    errors.forEach(function (e) {
+      const li = document.createElement('li');
+      li.textContent = e.message;
+      ul.appendChild(li);
+    });
+    box.classList.add('show');
+    $('verdictCard').className = 'verdict-card';
+    $('verdictTitle').textContent = '输入无效，已暂停计算';
+    $('verdictSub').textContent = '请修正上方标出的字段后查看结果。';
+    $('kpiAVal').textContent = '—';
+    $('kpiAMeta').textContent = '—';
+    $('kpiBVal').textContent = '—';
+    $('kpiBMeta').textContent = '—';
+    $('kpiDiffVal').textContent = '—';
+    $('kpiDiffMeta').textContent = '—';
+    $('ladderBody').innerHTML = '';
+    $('sugList').innerHTML = '';
+    setExportsEnabled(false);
+  }
+
+  function renderResult(res) {
+    $('errorBox').classList.remove('show');
+    setExportsEnabled(true);
+
+    const vc = $('verdictCard');
+    vc.className = 'verdict-card status-' + res.verdict.statusCode;
+    $('verdictKicker').textContent = '对照结论 · 门槛 ' + Math.max(0, res.settings.reqEntropyBits).toFixed(2) + ' bit（' + res.settings.quantile.shortLabel + '）';
+    $('verdictTitle').textContent = res.verdict.headline;
+    $('verdictSub').textContent = res.verdict.sub;
+
+    $('kpiALabel').textContent = res.schemeA.name;
+    $('kpiAVal').innerHTML = res.schemeA.entropyBits.toFixed(2) + ' bit <span class="pill ' + (res.schemeA.meetsFocus ? 'ok' : 'bad') + '">' + (res.schemeA.meetsFocus ? '达标' : '未达标') + '</span>';
+    $('kpiAMeta').textContent = '重点档位 ' + res.schemeA.focusResult.durationText + ' · 空间 ' + res.schemeA.spaceText;
+
+    $('kpiBLabel').textContent = res.schemeB.name;
+    $('kpiBVal').innerHTML = res.schemeB.entropyBits.toFixed(2) + ' bit <span class="pill ' + (res.schemeB.meetsFocus ? 'ok' : 'bad') + '">' + (res.schemeB.meetsFocus ? '达标' : '未达标') + '</span>';
+    $('kpiBMeta').textContent = '重点档位 ' + res.schemeB.focusResult.durationText + ' · 空间 ' + res.schemeB.spaceText;
+
+    const cmp = res.comparison;
+    if (cmp.winner === 'tie') {
+      $('kpiDiffVal').textContent = '两者相等';
+      $('kpiDiffMeta').textContent = '组合空间完全相同（差 0.00 bit）';
+    } else {
+      const winName = cmp.winner === 'A' ? '方案 A 更大' : '方案 B 更大';
+      $('kpiDiffVal').textContent = winName + ' +' + cmp.absDeltaBits.toFixed(2) + ' bit';
+      $('kpiDiffMeta').textContent = '空间约 ' + cmp.ratioText + '；B 相当于 ' + cmp.bEquivInA.toFixed(1) + ' ' + cmp.unitA;
+    }
+
+    $('thA').textContent = res.schemeA.name;
+    $('thB').textContent = res.schemeB.name;
+    $('ladderSub').textContent = '高亮行为重点档位（' + res.settings.focusTier.label + '），目标 ' + res.settings.targetYears + ' 年，口径：' + res.settings.quantile.label + '。';
+
+    const tbody = $('ladderBody');
+    tbody.innerHTML = '';
+    const reqRef = Math.max(1, res.settings.reqEntropyBits);
+    const pctA = Math.max(4, Math.min(100, (res.schemeA.entropyBits / reqRef) * 100));
+    const pctB = Math.max(4, Math.min(100, (res.schemeB.entropyBits / reqRef) * 100));
+
+    for (let i = 0; i < res.schemeA.tierResults.length; i++) {
+      const ta = res.schemeA.tierResults[i];
+      const tb = res.schemeB.tierResults[i];
+      const tr = document.createElement('tr');
+      if (ta.id === res.settings.focusTier.id) tr.className = 'focus-row';
+
+      const tdTier = document.createElement('td');
+      tdTier.className = 'cell-tier';
+      tdTier.innerHTML = '<div class="rate-name">' + escapeHtml(ta.label) + (ta.id === res.settings.focusTier.id ? ' <span class="pill ok" style="background:#dce9f9;color:#1f5494;">重点</span>' : '') + '</div><div class="rate-desc">' + escapeHtml(ta.desc) + '</div>';
+
+      const tdRate = document.createElement('td');
+      tdRate.className = 'mono';
+      tdRate.setAttribute('data-label', '速率');
+      tdRate.textContent = ta.rateText;
+
+      const tdA = document.createElement('td');
+      tdA.setAttribute('data-label', res.schemeA.name);
+      tdA.innerHTML = '<div class="mono">' + escapeHtml(ta.durationText) + ' <span class="pill ' + (ta.meetsTarget ? 'ok' : 'bad') + '">' + (ta.meetsTarget ? '达标' : '未达标') + '</span></div>' +
+        '<div class="bar-wrap"><div class="bar-fill a" style="width:' + pctA.toFixed(1) + '%"></div></div>';
+
+      const tdB = document.createElement('td');
+      tdB.setAttribute('data-label', res.schemeB.name);
+      tdB.innerHTML = '<div class="mono">' + escapeHtml(tb.durationText) + ' <span class="pill ' + (tb.meetsTarget ? 'ok' : 'bad') + '">' + (tb.meetsTarget ? '达标' : '未达标') + '</span></div>' +
+        '<div class="bar-wrap"><div class="bar-fill b" style="width:' + pctB.toFixed(1) + '%"></div></div>';
+
+      tr.appendChild(tdTier);
+      tr.appendChild(tdRate);
+      tr.appendChild(tdA);
+      tr.appendChild(tdB);
+      tbody.appendChild(tr);
+    }
+
+    // Suggestions
+    const sugList = $('sugList');
+    sugList.innerHTML = '';
+    if (res.suggestions.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'sug-item';
+      empty.innerHTML = '<div class="sug-text"><div class="sug-title">两套方案在当前重点档位下均已达标</div><div class="sug-detail">如需测试更苛刻条件，可调高重点防御速率、切到「前 1% 撞中」口径或拉长目标年限。</div></div>';
+      sugList.appendChild(empty);
+    } else {
+      res.suggestions.forEach(function (sug) {
+        const row = document.createElement('div');
+        row.className = 'sug-item' + (sug.feasible ? '' : ' infeasible');
+        const txt = document.createElement('div');
+        txt.className = 'sug-text';
+        txt.innerHTML = '<div class="sug-title">' + escapeHtml(sug.title) + '</div><div class="sug-detail">' + escapeHtml(sug.detail) + '</div>';
+        row.appendChild(txt);
+        if (sug.feasible && sug.nextInput) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn';
+          btn.textContent = '采用此改法';
+          btn.setAttribute('data-sug-id', sug.id);
+          btn.addEventListener('click', function () {
+            undoSnapshot = core.clone(state);
+            undoLabel = sug.title;
+            state = core.clone(sug.nextInput);
+            writeForm(state);
+            recompute(true);
+            $('undoText').textContent = '已采用：' + undoLabel;
+            $('undoBar').classList.add('show');
+            setStatus('已采用建议并重新计算，可随时撤销。');
+          });
+          row.appendChild(btn);
+        }
+        sugList.appendChild(row);
+      });
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function recompute(fromAdopt) {
+    if (!fromAdopt) {
+      state = readForm();
+    }
+    const res = core.compute(state);
+    lastResult = res;
+    if (!res.ok) {
+      clearResultsForError(res.errors);
+    } else {
+      renderResult(res);
+    }
+  }
+
+  function triggerDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function wrapCanvasLines(ctx, text, maxWidth, maxLines) {
+    const chars = Array.from(String(text || ''));
+    const noStart = /^[，。；：、！？）】》」』”’.,;:!?)\]]$/;
+    const lines = [];
+    let cur = '';
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const test = cur + ch;
+      if (ctx.measureText(test).width <= maxWidth) {
+        cur = test;
+      } else {
+        if (noStart.test(ch) && cur.length > 1) {
+          const prev = cur.slice(-1);
+          lines.push(cur.slice(0, -1));
+          cur = prev + ch;
+        } else {
+          if (cur) lines.push(cur);
+          cur = ch;
+        }
+        if (lines.length >= maxLines) {
+          const last = lines[maxLines - 1];
+          lines[maxLines - 1] = last.length > 1 ? last.slice(0, -1) + '…' : '…';
+          return lines;
+        }
+      }
+    }
+    if (cur && lines.length < maxLines) lines.push(cur);
+    return lines;
+  }
+
+  function buildPngBlob(res, cb) {
+    const W = 1080, H = 1350;
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#f6f5f0';
+    ctx.fillRect(0, 0, W, H);
+
+    // Main card
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(48, 48, W - 96, H - 96);
+    ctx.strokeStyle = '#dfe3e8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(48, 48, W - 96, H - 96);
+
+    // Top accent bar
+    ctx.fillStyle = '#18202c';
+    ctx.fillRect(48, 48, W - 96, 12);
+
+    let y = 114;
+    ctx.fillStyle = '#586475';
+    ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('设密码前算一下 · 口令规则对照卡', 88, y);
+
+    y += 56;
+    ctx.fillStyle = '#18202c';
+    ctx.font = '700 40px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    const hlLines = wrapCanvasLines(ctx, res.verdict.headline, W - 176, 2);
+    hlLines.forEach(function (ln) {
+      ctx.fillText(ln, 88, y);
+      y += 52;
+    });
+
+    ctx.fillStyle = '#586475';
+    ctx.font = '400 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    const subLines = wrapCanvasLines(ctx, res.verdict.sub, W - 176, 2);
+    subLines.forEach(function (ln) {
+      ctx.fillText(ln, 88, y);
+      y += 34;
+    });
+
+    // Two scheme boxes
+    y += 18;
+    const boxW = (W - 176 - 24) / 2;
+    const boxH = 228;
+    const boxes = [
+      { x: 88, s: res.schemeA, bg: '#eef4fb', border: '#c8dcf2', color: '#1f5494' },
+      { x: 88 + boxW + 24, s: res.schemeB, bg: '#fdf4ea', border: '#eed4b8', color: '#a85c16' }
+    ];
+    boxes.forEach(function (b) {
+      ctx.fillStyle = b.bg;
+      ctx.fillRect(b.x, y, boxW, boxH);
+      ctx.strokeStyle = b.border;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(b.x, y, boxW, boxH);
+
+      ctx.fillStyle = b.color;
+      ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      const nameLns = wrapCanvasLines(ctx, b.s.name, boxW - 40, 2);
+      let by = y + 40;
+      nameLns.forEach(function (ln) { ctx.fillText(ln, b.x + 20, by); by += 30; });
+
+      ctx.fillStyle = '#18202c';
+      ctx.font = '700 42px ui-monospace, Menlo, monospace';
+      ctx.fillText(b.s.entropyBits.toFixed(2) + ' bit', b.x + 20, y + 136);
+
+      ctx.fillStyle = '#586475';
+      ctx.font = '400 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      const sumLns = wrapCanvasLines(ctx, b.s.summary, boxW - 40, 1);
+      ctx.fillText(sumLns[0] || '', b.x + 20, y + 174);
+      ctx.fillStyle = b.s.meetsFocus ? '#176b47' : '#b4342a';
+      ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText('重点档位：' + b.s.focusResult.durationText + '（' + (b.s.meetsFocus ? '达标' : '未达标') + '）', b.x + 20, y + 208);
+    });
+
+    // Ladder table
+    y += boxH + 42;
+    ctx.fillStyle = '#18202c';
+    ctx.font = '700 26px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('五档试探速率阶梯（' + res.settings.quantile.shortLabel + '，目标 ' + res.settings.targetYears + ' 年）', 88, y);
+    y += 22;
+
+    const colX = [88, 350, 560, 780];
+    ctx.fillStyle = '#f6f5f0';
+    ctx.fillRect(88, y, W - 176, 46);
+    ctx.fillStyle = '#586475';
+    ctx.font = '600 20px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('档位', colX[0] + 10, y + 30);
+    ctx.fillText('速率', colX[1], y + 30);
+    ctx.fillText('方案 A', colX[2], y + 30);
+    ctx.fillText('方案 B', colX[3], y + 30);
+    y += 46;
+
+    for (let i = 0; i < res.schemeA.tierResults.length; i++) {
+      const ta = res.schemeA.tierResults[i];
+      const tb = res.schemeB.tierResults[i];
+      const isFocus = ta.id === res.settings.focusTier.id;
+      if (isFocus) {
+        ctx.fillStyle = '#eef4fb';
+        ctx.fillRect(88, y, W - 176, 58);
+      }
+      ctx.strokeStyle = '#e5e8ed';
+      ctx.beginPath();
+      ctx.moveTo(88, y + 58); ctx.lineTo(W - 88, y + 58); ctx.stroke();
+
+      ctx.fillStyle = '#18202c';
+      ctx.font = (isFocus ? '700' : '500') + ' 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillText(ta.label + (isFocus ? ' ★' : ''), colX[0] + 10, y + 37);
+      ctx.font = '400 20px ui-monospace, Menlo, monospace';
+      ctx.fillStyle = '#586475';
+      ctx.fillText(ta.rateText, colX[1], y + 37);
+      ctx.fillStyle = ta.meetsTarget ? '#176b47' : '#b4342a';
+      ctx.fillText(ta.durationText, colX[2], y + 37);
+      ctx.fillStyle = tb.meetsTarget ? '#176b47' : '#b4342a';
+      ctx.fillText(tb.durationText, colX[3], y + 37);
+      y += 58;
+    }
+
+    // Suggestions summary
+    y += 38;
+    ctx.fillStyle = '#18202c';
+    ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('达标最小改动', 88, y);
+    y += 34;
+    ctx.fillStyle = '#364152';
+    ctx.font = '400 21px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    const sugLines = res.suggestions.length === 0
+      ? ['两套方案在当前重点档位下均已达标。']
+      : res.suggestions.slice(0, 3).map(function (s) { return '• ' + s.title; });
+    sugLines.forEach(function (sl) {
+      const wrapped = wrapCanvasLines(ctx, sl, W - 176, 1);
+      ctx.fillText(wrapped[0] || '', 88, y);
+      y += 32;
+    });
+
+    // Footer boundary note
+    ctx.fillStyle = '#758194';
+    ctx.font = '400 19px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+    ctx.fillText('注：仅按均匀独立随机纯穷举公式估算，不适用于人脑自编密码；参考速率为假设刻度，非实测。', 88, H - 84);
+
+    canvas.toBlob(function (blob) { cb(blob); }, 'image/png');
+  }
+
+  function initWordlistChips() {
+    document.querySelectorAll('.chip-row[data-wl-side]').forEach(function (row) {
+      const side = row.getAttribute('data-wl-side').toLowerCase();
+      core.WORDLIST_PRESETS.forEach(function (p) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'chip-btn';
+        btn.textContent = p.label;
+        btn.addEventListener('click', function () {
+          $(side + '_wordlistSize').value = String(p.size);
+          recompute(false);
+        });
+        row.appendChild(btn);
+      });
+    });
+  }
+
+  function initPresets() {
+    const row = $('presetRow');
+    core.PRESET_SCENARIOS.forEach(function (sc, idx) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-btn' + (idx === 0 ? ' active' : '');
+      btn.textContent = sc.label;
+      btn.setAttribute('data-preset-id', sc.id);
+      btn.addEventListener('click', function () {
+        document.querySelectorAll('.preset-btn').forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        state = core.clone(sc.input);
+        undoSnapshot = null;
+        $('undoBar').classList.remove('show');
+        writeForm(state);
+        recompute(true);
+        setStatus('已加载虚构示例：' + sc.label);
+      });
+      row.appendChild(btn);
+    });
+  }
+
+  function bindEvents() {
+    document.querySelectorAll('.mode-tabs .mode-tab').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const side = btn.parentElement.getAttribute('data-side');
+        const mode = btn.getAttribute('data-mode');
+        const key = side === 'A' ? 'schemeA' : 'schemeB';
+        state = readForm();
+        state[key].mode = mode;
+        writeSchemeToForm(side.toLowerCase(), state[key]);
+        recompute(true);
+      });
+    });
+
+    ['a', 'b'].forEach(function (p) {
+      $(p + '_useCustomPool').addEventListener('change', function () {
+        const checked = $(p + '_useCustomPool').checked;
+        $(p + '_poolChecks').style.display = checked ? 'none' : '';
+        $(p + '_customPoolWrap').style.display = checked ? '' : 'none';
+        recompute(false);
+      });
+    });
+
+    document.querySelectorAll('input, select').forEach(function (el) {
+      if (el.id === 'fileImport' || el.id === 'a_useCustomPool' || el.id === 'b_useCustomPool') return;
+      const ev = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
+      el.addEventListener(ev, function () { recompute(false); });
+    });
+
+    $('btnUndo').addEventListener('click', function () {
+      if (!undoSnapshot) return;
+      state = core.clone(undoSnapshot);
+      undoSnapshot = null;
+      $('undoBar').classList.remove('show');
+      writeForm(state);
+      recompute(true);
+      setStatus('已撤销上次采用，恢复先前设置。');
+    });
+
+    $('btnCsv').addEventListener('click', function () {
+      if (!lastResult || !lastResult.ok) return;
+      const csv = core.toCSV(lastResult);
+      triggerDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'password-math-report.csv');
+      setStatus('已导出 CSV 对照表。');
+    });
+
+    $('btnMd').addEventListener('click', function () {
+      if (!lastResult || !lastResult.ok) return;
+      const md = core.toMarkdown(lastResult);
+      triggerDownload(new Blob([md], { type: 'text/markdown;charset=utf-8' }), 'password-math-report.md');
+      setStatus('已导出 Markdown 报告。');
+    });
+
+    $('btnPng').addEventListener('click', function () {
+      if (!lastResult || !lastResult.ok) return;
+      buildPngBlob(lastResult, function (blob) {
+        if (!blob) { setStatus('生成 PNG 失败。'); return; }
+        triggerDownload(blob, 'password-math-card.png');
+        setStatus('已导出 1080×1350 结果卡 PNG。');
+      });
+    });
+
+    $('btnJson').addEventListener('click', function () {
+      if (!lastResult || !lastResult.ok) return;
+      const payload = JSON.stringify({ version: '1.0.0', app: 'password-math', input: state }, null, 2);
+      triggerDownload(new Blob([payload], { type: 'application/json;charset=utf-8' }), 'password-math-backup.json');
+      setStatus('已导出 JSON 配置备份。');
+    });
+
+    $('btnImport').addEventListener('click', function () {
+      $('fileImport').value = '';
+      $('fileImport').click();
+    });
+
+    $('fileImport').addEventListener('change', function (e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          const candidate = parsed && parsed.input ? parsed.input : parsed;
+          const check = core.compute(candidate);
+          if (!check.ok) {
+            setStatus('导入失败：备份文件内容校验未通过（' + check.errors[0].message + '），已保留当前配置。');
+            return;
+          }
+          state = core.clone(candidate);
+          undoSnapshot = null;
+          $('undoBar').classList.remove('show');
+          writeForm(state);
+          recompute(true);
+          setStatus('已导入 JSON 备份并完成重算。');
+        } catch (err) {
+          setStatus('导入失败：JSON 格式无法解析，已保留当前配置。');
+        }
+      };
+      reader.readAsText(file, 'utf-8');
+    });
+
+    $('btnSave').addEventListener('click', function () {
+      const cur = readForm();
+      const check = core.compute(cur);
+      if (!check.ok) {
+        setStatus('当前输入有误，未保存到本机。');
+        return;
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: '1.0.0', input: cur }));
+        setStatus('已保存到本机浏览器，刷新页面后将自动恢复。');
+      } catch (err) {
+        setStatus('保存失败：浏览器本地存储不可用。');
+      }
+    });
+
+    $('btnReset').addEventListener('click', function () {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      state = core.defaultInput();
+      undoSnapshot = null;
+      $('undoBar').classList.remove('show');
+      writeForm(state);
+      recompute(true);
+      setStatus('已恢复默认虚构示例并清除本机保存记录。');
+    });
+  }
+
+  function loadSaved() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      const cand = parsed && parsed.input ? parsed.input : parsed;
+      const check = core.compute(cand);
+      if (check.ok) {
+        state = core.clone(cand);
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  initPresets();
+  initWordlistChips();
+  bindEvents();
+  const restored = loadSaved();
+  writeForm(state);
+  recompute(true);
+  if (restored) {
+    setStatus('已从本机存储恢复上次保存的配置。');
+  }
+})();
+
+</script>
+</body>
+</html>
