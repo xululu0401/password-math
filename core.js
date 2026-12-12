@@ -54,7 +54,7 @@
     extraDigitsMin: 0,
     extraDigitsMax: 12,
     customRateMin: 1,
-    customRateMax: 1e20,
+    customRateMax: 1e24,
     targetYearsMin: 0.001,
     targetYearsMax: 1e9
   };
@@ -62,7 +62,7 @@
   function defaultInput() {
     return {
       schemeA: {
-        name: '方案 A：8 位全字符随机',
+        name: '方案 A（全字符随机）',
         mode: 'chars',
         useCustomPool: false,
         lower: true,
@@ -76,7 +76,7 @@
         extraDigits: 0
       },
       schemeB: {
-        name: '方案 B：4 个随机词组',
+        name: '方案 B（随机词组）',
         mode: 'words',
         useCustomPool: false,
         lower: true,
@@ -323,6 +323,7 @@
     const tierResults = tiers.map(function (t) {
       const log10Sec = Math.log10(p) + log10Space - Math.log10(t.rate);
       const log10Years = log10Sec - LOG10_SEC_PER_YEAR;
+      const tierReqBits = Math.log2(targetYears) + Math.log2(SECONDS_PER_YEAR) + Math.log2(t.rate) - Math.log2(p);
       const meets = log10Years >= log10TargetYears - EPS;
       return {
         id: t.id,
@@ -330,6 +331,7 @@
         desc: t.desc,
         rate: t.rate,
         rateText: formatRate(t.rate),
+        reqEntropyBits: tierReqBits,
         log10Sec: log10Sec,
         log10Years: log10Years,
         durationText: formatDuration(log10Sec),
@@ -540,7 +542,7 @@
       errors.push({ field: 'focusTier', message: '重点防御速率档位无效' });
     }
     if (!isFiniteNum(input.customRate) || input.customRate < LIMITS.customRateMin || input.customRate > LIMITS.customRateMax) {
-      errors.push({ field: 'customRate', message: '自定义速率须在 1 到 10^20 次/秒之间' });
+      errors.push({ field: 'customRate', message: '自定义速率须在 1 到 10^24 次/秒之间' });
     }
     if (!isFiniteNum(input.targetYears) || input.targetYears < LIMITS.targetYearsMin || input.targetYears > LIMITS.targetYearsMax) {
       errors.push({ field: 'targetYears', message: '目标扛住年限须在 0.001 到 10^9 年之间' });

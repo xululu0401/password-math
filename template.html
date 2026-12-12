@@ -30,7 +30,6 @@ html, body {
   margin: 0; padding: 0;
   background: var(--bg); color: var(--ink);
   font-family: var(--sans); font-size: 15px; line-height: 1.55;
-  overflow-x: hidden;
 }
 .wrap {
   max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px;
@@ -79,7 +78,7 @@ h1 {
 .verdict-card.status-only_a { border-left-color: var(--accent-a); }
 .verdict-card.status-only_b { border-left-color: var(--accent-b); }
 .verdict-card.status-neither { border-left-color: var(--bad); }
-.verdict-kicker { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.verdict-kicker { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
 .verdict-title { margin: 4px 0 6px; font-size: 20px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .verdict-sub { margin: 0 0 14px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 
@@ -245,7 +244,8 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
     border: 0; padding: 4px 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap;
   }
   table.ladder td::before {
-    content: attr(data-label); font-size: 12px; color: var(--muted); font-weight: 600; flex: 0 0 auto;
+    content: attr(data-label); font-size: 12px; color: var(--muted); font-weight: 600;
+    flex: 1 1 auto; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; white-space: normal;
   }
   table.ladder td.cell-tier { display: block; padding-bottom: 6px; border-bottom: 1px dashed var(--line); margin-bottom: 4px; }
   table.ladder td.cell-tier::before { display: none; }
@@ -421,7 +421,7 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
       </div>
       <div class="field">
         <label class="lbl" for="g_customRate">自定义速率（次/秒）</label>
-        <input type="number" id="g_customRate" min="1" max="1e20" step="any">
+        <input type="number" id="g_customRate" min="1" max="1e24" step="any">
       </div>
       <div class="field">
         <label class="lbl" for="g_targetYears">目标扛住年限（年）</label>

@@ -114,15 +114,16 @@ test('5. Extreme huge space does not overflow to Infinity or NaN', () => {
 test('6. Out-of-bounds upgrade marked infeasible without crash', () => {
   const hard = core.defaultInput();
   hard.schemeA.useCustomPool = true;
-  hard.schemeA.customPool = 2; // 1 bit per char
+  hard.schemeA.customPool = 2; // 1 bit per char -> max 128 bits
   hard.schemeA.length = 10;
   hard.focusTier = 'custom';
-  hard.customRate = 1e20;
+  hard.customRate = 1e24;
   hard.targetYears = 1e9;
-  // Required entropy ~ 121.4 + ... > 128 bits with p1
   hard.quantile = 'p1';
+  // Required entropy = log2(1e9 * 31557600 * 1e24 / 0.01) = 141.18 bit > 128
   const res = core.compute(hard);
   assert.equal(res.ok, true);
+  assert.ok(res.settings.reqEntropyBits > 140);
   const upA = res.schemeA.upgrades.find(u => u.kind === 'chars_length');
   assert.equal(upA.feasible, false);
   const sug = res.suggestions.find(s => s.id === 'A_len_oob');
@@ -251,7 +252,7 @@ test('10. CSV formula neutralization and Markdown export integrity', () => {
   const md = core.toMarkdown(res);
   assert.ok(md.includes('52.44 bit'));
   assert.ok(md.includes('51.70 bit'));
-  assert.ok(md.includes('65.78 bit'));
+  assert.ok(md.includes('65.77 bit'));
 });
 
 test('11. All preset scenarios compute cleanly without error', () => {

@@ -99,6 +99,7 @@
     });
     box.classList.add('show');
     $('verdictCard').className = 'verdict-card';
+    $('verdictKicker').textContent = '对照结论 · 输入待修正';
     $('verdictTitle').textContent = '输入无效，已暂停计算';
     $('verdictSub').textContent = '请修正上方标出的字段后查看结果。';
     $('kpiAVal').textContent = '—';
@@ -146,13 +147,13 @@
 
     const tbody = $('ladderBody');
     tbody.innerHTML = '';
-    const reqRef = Math.max(1, res.settings.reqEntropyBits);
-    const pctA = Math.max(4, Math.min(100, (res.schemeA.entropyBits / reqRef) * 100));
-    const pctB = Math.max(4, Math.min(100, (res.schemeB.entropyBits / reqRef) * 100));
 
     for (let i = 0; i < res.schemeA.tierResults.length; i++) {
       const ta = res.schemeA.tierResults[i];
       const tb = res.schemeB.tierResults[i];
+      const tierReq = Math.max(1, ta.reqEntropyBits);
+      const pctA = ta.meetsTarget ? 100 : Math.max(4, Math.min(99, (res.schemeA.entropyBits / tierReq) * 100));
+      const pctB = tb.meetsTarget ? 100 : Math.max(4, Math.min(99, (res.schemeB.entropyBits / tierReq) * 100));
       const tr = document.createElement('tr');
       if (ta.id === res.settings.focusTier.id) tr.className = 'focus-row';
 
@@ -254,29 +255,42 @@
   }
 
   function wrapCanvasLines(ctx, text, maxWidth, maxLines) {
-    const chars = Array.from(String(text || ''));
+    const raw = String(text || '');
+    const tokens = raw.match(/[A-Za-z0-9._^%+-]+|./gu) || [];
     const noStart = /^[，。；：、！？）】》」』”’.,;:!?)\]]$/;
     const lines = [];
     let cur = '';
-    for (let i = 0; i < chars.length; i++) {
-      const ch = chars[i];
-      const test = cur + ch;
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      const test = cur + tok;
       if (ctx.measureText(test).width <= maxWidth) {
         cur = test;
+      } else if (!cur && ctx.measureText(tok).width > maxWidth) {
+        // Single long token exceeds width: break by character
+        const chars = Array.from(tok);
+        for (let j = 0; j < chars.length; j++) {
+          if (ctx.measureText(cur + chars[j]).width <= maxWidth) {
+            cur += chars[j];
+          } else {
+            if (cur) lines.push(cur);
+            cur = chars[j];
+            if (lines.length >= maxLines) break;
+          }
+        }
       } else {
-        if (noStart.test(ch) && cur.length > 1) {
+        if (noStart.test(tok) && cur.length > 1) {
           const prev = cur.slice(-1);
           lines.push(cur.slice(0, -1));
-          cur = prev + ch;
+          cur = prev + tok;
         } else {
-          if (cur) lines.push(cur);
-          cur = ch;
+          if (cur) lines.push(cur.replace(/\s+$/, ''));
+          cur = tok.replace(/^\s+/, '');
         }
-        if (lines.length >= maxLines) {
-          const last = lines[maxLines - 1];
-          lines[maxLines - 1] = last.length > 1 ? last.slice(0, -1) + '…' : '…';
-          return lines;
-        }
+      }
+      if (lines.length >= maxLines) {
+        const last = lines[maxLines - 1];
+        lines[maxLines - 1] = last.length > 1 ? last.slice(0, -1) + '…' : '…';
+        return lines;
       }
     }
     if (cur && lines.length < maxLines) lines.push(cur);

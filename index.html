@@ -30,7 +30,6 @@ html, body {
   margin: 0; padding: 0;
   background: var(--bg); color: var(--ink);
   font-family: var(--sans); font-size: 15px; line-height: 1.55;
-  overflow-x: hidden;
 }
 .wrap {
   max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px;
@@ -79,7 +78,7 @@ h1 {
 .verdict-card.status-only_a { border-left-color: var(--accent-a); }
 .verdict-card.status-only_b { border-left-color: var(--accent-b); }
 .verdict-card.status-neither { border-left-color: var(--bad); }
-.verdict-kicker { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.verdict-kicker { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
 .verdict-title { margin: 4px 0 6px; font-size: 20px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
 .verdict-sub { margin: 0 0 14px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 
@@ -245,7 +244,8 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
     border: 0; padding: 4px 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap;
   }
   table.ladder td::before {
-    content: attr(data-label); font-size: 12px; color: var(--muted); font-weight: 600; flex: 0 0 auto;
+    content: attr(data-label); font-size: 12px; color: var(--muted); font-weight: 600;
+    flex: 1 1 auto; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; white-space: normal;
   }
   table.ladder td.cell-tier { display: block; padding-bottom: 6px; border-bottom: 1px dashed var(--line); margin-bottom: 4px; }
   table.ladder td.cell-tier::before { display: none; }
@@ -421,7 +421,7 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
       </div>
       <div class="field">
         <label class="lbl" for="g_customRate">自定义速率（次/秒）</label>
-        <input type="number" id="g_customRate" min="1" max="1e20" step="any">
+        <input type="number" id="g_customRate" min="1" max="1e24" step="any">
       </div>
       <div class="field">
         <label class="lbl" for="g_targetYears">目标扛住年限（年）</label>
@@ -549,7 +549,7 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
     extraDigitsMin: 0,
     extraDigitsMax: 12,
     customRateMin: 1,
-    customRateMax: 1e20,
+    customRateMax: 1e24,
     targetYearsMin: 0.001,
     targetYearsMax: 1e9
   };
@@ -557,7 +557,7 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
   function defaultInput() {
     return {
       schemeA: {
-        name: '方案 A：8 位全字符随机',
+        name: '方案 A（全字符随机）',
         mode: 'chars',
         useCustomPool: false,
         lower: true,
@@ -571,7 +571,7 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
         extraDigits: 0
       },
       schemeB: {
-        name: '方案 B：4 个随机词组',
+        name: '方案 B（随机词组）',
         mode: 'words',
         useCustomPool: false,
         lower: true,
@@ -818,6 +818,7 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
     const tierResults = tiers.map(function (t) {
       const log10Sec = Math.log10(p) + log10Space - Math.log10(t.rate);
       const log10Years = log10Sec - LOG10_SEC_PER_YEAR;
+      const tierReqBits = Math.log2(targetYears) + Math.log2(SECONDS_PER_YEAR) + Math.log2(t.rate) - Math.log2(p);
       const meets = log10Years >= log10TargetYears - EPS;
       return {
         id: t.id,
@@ -825,6 +826,7 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
         desc: t.desc,
         rate: t.rate,
         rateText: formatRate(t.rate),
+        reqEntropyBits: tierReqBits,
         log10Sec: log10Sec,
         log10Years: log10Years,
         durationText: formatDuration(log10Sec),
@@ -1035,7 +1037,7 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
       errors.push({ field: 'focusTier', message: '重点防御速率档位无效' });
     }
     if (!isFiniteNum(input.customRate) || input.customRate < LIMITS.customRateMin || input.customRate > LIMITS.customRateMax) {
-      errors.push({ field: 'customRate', message: '自定义速率须在 1 到 10^20 次/秒之间' });
+      errors.push({ field: 'customRate', message: '自定义速率须在 1 到 10^24 次/秒之间' });
     }
     if (!isFiniteNum(input.targetYears) || input.targetYears < LIMITS.targetYearsMin || input.targetYears > LIMITS.targetYearsMax) {
       errors.push({ field: 'targetYears', message: '目标扛住年限须在 0.001 到 10^9 年之间' });
@@ -1324,6 +1326,7 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
     });
     box.classList.add('show');
     $('verdictCard').className = 'verdict-card';
+    $('verdictKicker').textContent = '对照结论 · 输入待修正';
     $('verdictTitle').textContent = '输入无效，已暂停计算';
     $('verdictSub').textContent = '请修正上方标出的字段后查看结果。';
     $('kpiAVal').textContent = '—';
@@ -1371,13 +1374,13 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
 
     const tbody = $('ladderBody');
     tbody.innerHTML = '';
-    const reqRef = Math.max(1, res.settings.reqEntropyBits);
-    const pctA = Math.max(4, Math.min(100, (res.schemeA.entropyBits / reqRef) * 100));
-    const pctB = Math.max(4, Math.min(100, (res.schemeB.entropyBits / reqRef) * 100));
 
     for (let i = 0; i < res.schemeA.tierResults.length; i++) {
       const ta = res.schemeA.tierResults[i];
       const tb = res.schemeB.tierResults[i];
+      const tierReq = Math.max(1, ta.reqEntropyBits);
+      const pctA = ta.meetsTarget ? 100 : Math.max(4, Math.min(99, (res.schemeA.entropyBits / tierReq) * 100));
+      const pctB = tb.meetsTarget ? 100 : Math.max(4, Math.min(99, (res.schemeB.entropyBits / tierReq) * 100));
       const tr = document.createElement('tr');
       if (ta.id === res.settings.focusTier.id) tr.className = 'focus-row';
 
@@ -1479,29 +1482,42 @@ table.ladder tr.focus-row td { background: #f3f7fc; }
   }
 
   function wrapCanvasLines(ctx, text, maxWidth, maxLines) {
-    const chars = Array.from(String(text || ''));
+    const raw = String(text || '');
+    const tokens = raw.match(/[A-Za-z0-9._^%+-]+|./gu) || [];
     const noStart = /^[，。；：、！？）】》」』”’.,;:!?)\]]$/;
     const lines = [];
     let cur = '';
-    for (let i = 0; i < chars.length; i++) {
-      const ch = chars[i];
-      const test = cur + ch;
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      const test = cur + tok;
       if (ctx.measureText(test).width <= maxWidth) {
         cur = test;
+      } else if (!cur && ctx.measureText(tok).width > maxWidth) {
+        // Single long token exceeds width: break by character
+        const chars = Array.from(tok);
+        for (let j = 0; j < chars.length; j++) {
+          if (ctx.measureText(cur + chars[j]).width <= maxWidth) {
+            cur += chars[j];
+          } else {
+            if (cur) lines.push(cur);
+            cur = chars[j];
+            if (lines.length >= maxLines) break;
+          }
+        }
       } else {
-        if (noStart.test(ch) && cur.length > 1) {
+        if (noStart.test(tok) && cur.length > 1) {
           const prev = cur.slice(-1);
           lines.push(cur.slice(0, -1));
-          cur = prev + ch;
+          cur = prev + tok;
         } else {
-          if (cur) lines.push(cur);
-          cur = ch;
+          if (cur) lines.push(cur.replace(/\s+$/, ''));
+          cur = tok.replace(/^\s+/, '');
         }
-        if (lines.length >= maxLines) {
-          const last = lines[maxLines - 1];
-          lines[maxLines - 1] = last.length > 1 ? last.slice(0, -1) + '…' : '…';
-          return lines;
-        }
+      }
+      if (lines.length >= maxLines) {
+        const last = lines[maxLines - 1];
+        lines[maxLines - 1] = last.length > 1 ? last.slice(0, -1) + '…' : '…';
+        return lines;
       }
     }
     if (cur && lines.length < maxLines) lines.push(cur);
